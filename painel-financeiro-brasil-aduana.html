@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Painel Financeiro — Brasil Aduana</title>
+
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Painel BA">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#1E2761">
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' fill='%231E2761'/%3E%3Ctext x='90' y='112' font-family='Georgia,serif' font-size='72' font-weight='700' fill='%23FFFFFF' text-anchor='middle'%3EBA%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231E2761'/%3E%3Ctext x='16' y='22' font-family='Georgia,serif' font-size='14' font-weight='700' fill='%23FFFFFF' text-anchor='middle'%3EBA%3C/text%3E%3C/svg%3E">
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+
+<style>
+  :root {
+    --navy: #1E2761;
+    --navy-soft: #3E5CA3;
+    --green: #1B7A4C;
+    --red: #B3382C;
+    --gray: #5B6472;
+    --bg: #F5F7FB;
+    --card: #FFFFFF;
+    --border: #E1E4EA;
+    --text: #2C2C2A;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  body { padding: 1rem 1rem calc(env(safe-area-inset-bottom, 0) + 2rem); }
+  .wrap { max-width: 720px; margin: 0 auto; }
+  h1 {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 24px; font-weight: 700; color: var(--navy); margin: 0.25rem 0 0;
+  }
+  .subtitle { font-size: 12.5px; color: var(--gray); margin: 4px 0 0; }
+  .kpis {
+    display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px;
+    margin: 1.1rem 0;
+  }
+  .kpi {
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    padding: 12px 14px;
+  }
+  .kpi .label { font-size: 11.5px; color: var(--gray); margin: 0 0 4px; }
+  .kpi .value { font-family: Georgia, serif; font-size: 19px; font-weight: 700; margin: 0; }
+  .section {
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    padding: 1rem; margin-bottom: 1rem;
+  }
+  .section h2 {
+    font-size: 14px; font-weight: 700; color: var(--navy); margin: 0 0 0.7rem;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  select {
+    font-size: 12.5px; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--border);
+    color: var(--text); background: #fff;
+  }
+  .chart-box { position: relative; width: 100%; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th { background: var(--navy); color: #fff; text-align: right; padding: 7px 6px; font-weight: 600; white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+  td { padding: 7px 6px; white-space: nowrap; }
+  tr:nth-child(even) td { background: #F0F2F8; }
+  .table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .pos { color: var(--green); font-weight: 600; }
+  .neg { color: var(--red); font-weight: 600; }
+  footer { text-align: center; font-size: 10.5px; color: var(--gray); margin-top: 1rem; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>Painel financeiro</h1>
+  <p class="subtitle" id="subtitle">Brasil Aduana · somente visualização</p>
+
+  <div class="kpis" id="kpis"></div>
+
+  <div class="section">
+    <h2>Resultado mês a mês</h2>
+    <div class="chart-box" style="height:260px"><canvas id="trendChart"></canvas></div>
+  </div>
+
+  <div class="section">
+    <h2>
+      Estrutura de despesas
+      <select id="catSelect"></select>
+    </h2>
+    <div class="chart-box" id="catChartBox" style="height:280px"><canvas id="catChart"></canvas></div>
+  </div>
+
+  <div class="section">
+    <h2>Meses registrados</h2>
+    <div class="table-scroll">
+      <table id="monthTable"></table>
+    </div>
+  </div>
+
+  <footer>Gabriel Santos · Analista Financeiro, Brasil Aduana</footer>
+</div>
+
+<script>
+const CATEGORY_KEYS = [
+  ["adm", "ADM"], ["bancarias", "Bancárias"], ["comissoes", "Comissões"],
+  ["gerais", "Gerais"], ["impostos", "Impostos"], ["marketing", "Marketing"],
+  ["operacao", "Operação"], ["pessoas", "Pessoas"],
+  ["distribuicaoLucros", "Distribuição de Lucros"], ["tecnologia", "Tecnologia"],
+];
+
+const MONTHS = [
+  { id: "2026-01", label: "Jan/26", novaGestao: false, receita: 350802.31, despesa: 361723.74,
+    cat: { adm: 48500.89, bancarias: 2533.39, comissoes: 6050.00, gerais: 89149.24, impostos: 85922.47, marketing: 8500.00, operacao: 18437.32, pessoas: 88397.41, distribuicaoLucros: 0, tecnologia: 14233.02 } },
+  { id: "2026-02", label: "Fev/26", novaGestao: false, receita: 236248.19, despesa: 267840.71,
+    cat: { adm: 36982.83, bancarias: 2446.48, comissoes: 6900.00, gerais: 56952.20, impostos: 75741.13, marketing: 8500.00, operacao: 5290.87, pessoas: 60994.44, distribuicaoLucros: 0, tecnologia: 14032.76 } },
+  { id: "2026-03", label: "Mar/26", novaGestao: true, receita: 298095.65, despesa: 258420.85,
+    cat: { adm: 30267.90, bancarias: 2572.11, comissoes: 5750.00, gerais: 56524.95, impostos: 60600.13, marketing: 8500.00, operacao: 5226.82, pessoas: 55302.47, distribuicaoLucros: 20000.00, tecnologia: 13676.47 } },
+  { id: "2026-04", label: "Abr/26", novaGestao: true, receita: 265834.10, despesa: 268428.68,
+    cat: { adm: 34595.69, bancarias: 2329.88, comissoes: 6650.00, gerais: 75272.09, impostos: 69047.60, marketing: 0, operacao: 18346.54, pessoas: 43125.55, distribuicaoLucros: 10000.00, tecnologia: 9061.83 } },
+  { id: "2026-05", label: "Mai/26", novaGestao: true, receita: 365567.63, despesa: 270765.61,
+    cat: { adm: 29387.76, bancarias: 2581.38, comissoes: 11350.00, gerais: 84262.31, impostos: 69600.22, marketing: 6000.00, operacao: 5297.98, pessoas: 42983.77, distribuicaoLucros: 10000.00, tecnologia: 9302.69 } },
+  { id: "2026-06", label: "Jun/26", novaGestao: true, receita: 357675.71, despesa: 285507.75,
+    cat: { adm: 37372.36, bancarias: 2705.78, comissoes: 9450.00, gerais: 54147.18, impostos: 79922.44, marketing: 2500.00, operacao: 3539.96, pessoas: 58377.77, distribuicaoLucros: 20000.00, tecnologia: 17492.26 } },
+  { id: "2026-07", label: "Jul/26", novaGestao: true, receita: 403723.68, despesa: 283894.31,
+    cat: { adm: 16821.59, bancarias: 2523.58, comissoes: 11650.00, gerais: 82846.74, impostos: 89905.75, marketing: 0, operacao: 5402.26, pessoas: 50927.40, distribuicaoLucros: 10000.00, tecnologia: 13816.99 } },
+];
+
+function fmtBRL(v) {
+  if (v === null || v === undefined || isNaN(v)) return "—";
+  return "R$ " + Math.round(v).toLocaleString("pt-BR");
+}
+function fmtPct(v) {
+  if (v === null || v === undefined || isNaN(v)) return "—";
+  return (v >= 0 ? "+" : "") + v.toFixed(1).replace(".", ",") + "%";
+}
+
+const sorted = MONTHS.slice().sort((a, b) => a.id.localeCompare(b.id));
+
+const totalReceita = sorted.reduce((s, m) => s + m.receita, 0);
+const totalDespesa = sorted.reduce((s, m) => s + m.despesa, 0);
+const nova = sorted.filter((m) => m.novaGestao);
+const margemMedia = nova.length
+  ? nova.reduce((s, m) => s + (m.receita ? (m.receita - m.despesa) / m.receita * 100 : 0), 0) / nova.length
+  : null;
+
+document.getElementById("subtitle").textContent =
+  "Brasil Aduana · somente visualização · " + sorted.length + (sorted.length === 1 ? " mês" : " meses") + " registrados";
+
+const kpis = [
+  { label: "Receita acumulada", value: fmtBRL(totalReceita), color: "var(--navy)" },
+  { label: "Despesa acumulada", value: fmtBRL(totalDespesa), color: "var(--navy)" },
+  { label: "Resultado acumulado", value: fmtBRL(totalReceita - totalDespesa), color: (totalReceita - totalDespesa) >= 0 ? "var(--green)" : "var(--red)" },
+  { label: "Margem média · Nova Gestão (" + nova.length + (nova.length === 1 ? " mês" : " meses") + ")", value: margemMedia === null ? "—" : fmtPct(margemMedia), color: margemMedia >= 0 ? "var(--green)" : "var(--red)" },
+];
+document.getElementById("kpis").innerHTML = kpis.map((k) =>
+  '<div class="kpi"><p class="label">' + k.label + '</p><p class="value" style="color:' + k.color + '">' + k.value + "</p></div>"
+).join("");
+
+new Chart(document.getElementById("trendChart"), {
+  data: {
+    labels: sorted.map((m) => m.label),
+    datasets: [
+      { type: "bar", label: "Entradas", data: sorted.map((m) => Math.round(m.receita)), backgroundColor: "#1E2761", borderRadius: 3 },
+      { type: "bar", label: "Saídas", data: sorted.map((m) => Math.round(m.despesa)), backgroundColor: "#C2543E", borderRadius: 3 },
+      { type: "line", label: "Resultado", data: sorted.map((m) => Math.round(m.receita - m.despesa)), borderColor: "#1B7A4C", backgroundColor: "#1B7A4C", tension: 0.3, pointRadius: 3 },
+    ],
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { position: "bottom", labels: { boxWidth: 10, font: { size: 11 } } } },
+    scales: {
+      x: { grid: { display: false }, ticks: { font: { size: 10.5 } } },
+      y: { grid: { color: "#E1E4EA" }, ticks: { font: { size: 10 }, callback: (v) => (v / 1000) + "k" } },
+    },
+  },
+});
+
+const catSelect = document.getElementById("catSelect");
+catSelect.innerHTML = '<option value="acumulado">Acumulado</option>' +
+  sorted.map((m) => '<option value="' + m.id + '">' + m.label + "</option>").join("");
+
+let catChart = null;
+function renderCatChart(view) {
+  const months = view === "acumulado" ? sorted : sorted.filter((m) => m.id === view);
+  const data = CATEGORY_KEYS.map(([key, name]) => ({
+    name, valor: Math.round(months.reduce((s, m) => s + (m.cat[key] || 0), 0)),
+  })).filter((d) => d.valor > 0).sort((a, b) => b.valor - a.valor);
+
+  document.getElementById("catChartBox").style.height = Math.max(240, data.length * 32) + "px";
+
+  if (catChart) catChart.destroy();
+  catChart = new Chart(document.getElementById("catChart"), {
+    type: "bar",
+    data: {
+      labels: data.map((d) => d.name),
+      datasets: [{ data: data.map((d) => d.valor), backgroundColor: "#3E5CA3", borderRadius: 3 }],
+    },
+    options: {
+      indexAxis: "y", responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { grid: { color: "#E1E4EA" }, ticks: { font: { size: 10 }, callback: (v) => (v / 1000) + "k" } },
+        y: { grid: { display: false }, ticks: { font: { size: 11 } } },
+      },
+    },
+  });
+}
+renderCatChart("acumulado");
+catSelect.addEventListener("change", (e) => renderCatChart(e.target.value));
+
+const tbl = document.getElementById("monthTable");
+let rows = "<thead><tr><th style='text-align:left'>Mês</th><th>Gestão</th><th>Receita</th><th>Despesa</th><th>Resultado</th><th>Margem</th></tr></thead><tbody>";
+sorted.forEach((m) => {
+  const resultado = m.receita - m.despesa;
+  const margem = m.receita ? (resultado / m.receita) * 100 : 0;
+  rows += "<tr><td>" + m.label + "</td><td>" + (m.novaGestao ? "Nova" : "Antiga") + "</td><td>" + fmtBRL(m.receita) +
+    "</td><td>" + fmtBRL(m.despesa) + "</td><td class='" + (resultado >= 0 ? "pos" : "neg") + "'>" + fmtBRL(resultado) +
+    "</td><td class='" + (margem >= 0 ? "pos" : "neg") + "'>" + fmtPct(margem) + "</td></tr>";
+});
+rows += "</tbody>";
+tbl.innerHTML = rows;
+</script>
+</body>
+</html>
